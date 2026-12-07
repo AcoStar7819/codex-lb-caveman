@@ -418,7 +418,6 @@ def build_messages_request(payload: Mapping[str, Any]) -> tuple[dict[str, Any], 
         "messages": transcript.finalize(),
         "thinking": {"type": "adaptive", "display": "summarized"},
         "output_config": output_config,
-        "cache_control": {"type": "ephemeral"},
     }
     if system_parts:
         body["system"] = [{"type": "text", "text": "\n\n".join(system_parts)}]

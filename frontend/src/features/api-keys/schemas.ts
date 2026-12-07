@@ -48,6 +48,7 @@ export const ApiKeySchema = z.object({
   allowedModels: z.array(z.string()).nullable(),
   applyToCodexModel: z.boolean().default(false),
   cavemanEnabled: z.boolean().default(false),
+  claudeProxyEnabled: z.boolean().default(false),
   enforcedModel: z.string().nullable().default(null),
   allowedReasoningEfforts: z.array(z.enum(REASONING_EFFORTS)).nullable().default(null),
   trafficClass: z
@@ -88,6 +89,7 @@ export const ApiKeyCreateRequestSchema = z.object({
   allowedModels: z.array(z.string()).optional(),
   applyToCodexModel: z.boolean().optional(),
   cavemanEnabled: z.boolean().optional(),
+  claudeProxyEnabled: z.boolean().optional(),
   trafficClass: z.enum(TRAFFIC_CLASSES).optional(),
   transportPolicyOverride: z.enum(TRANSPORT_POLICY_OVERRIDES).nullable().optional(),
   enforcedModel: z.string().min(1).nullable().optional(),
@@ -114,6 +116,7 @@ export const ApiKeyUpdateRequestSchema = z.object({
   allowedModels: z.array(z.string()).nullable().optional(),
   applyToCodexModel: z.boolean().optional(),
   cavemanEnabled: z.boolean().optional(),
+  claudeProxyEnabled: z.boolean().optional(),
   trafficClass: z.enum(TRAFFIC_CLASSES).optional(),
   transportPolicyOverride: z.enum(TRANSPORT_POLICY_OVERRIDES).nullable().optional(),
   enforcedModel: z.string().min(1).nullable().optional(),

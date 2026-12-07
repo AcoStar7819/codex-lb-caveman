@@ -8,6 +8,7 @@ import {
   createUpstreamProxyEndpoint,
   createUpstreamProxyPool,
   deleteModelContextWindowOverride,
+  getClaudeProxySettings,
   getModelContextWindowOverrides,
   getSettings,
   getTelemetryConsent,
@@ -15,12 +16,14 @@ import {
   putAccountProxyBinding,
   putModelContextWindowOverride,
   testUpstreamProxyEndpoint,
+  updateClaudeProxySettings,
   updateSettings,
   updateTelemetryConsent,
 } from "@/features/settings/api";
 import type { SettingsUpdateRequest } from "@/features/settings/schemas";
 import type {
   AccountProxyBindingRequest,
+  ClaudeProxySettingsUpdateRequest,
   TelemetryConsentUpdateRequest,
   UpstreamProxyEndpointCreateRequest,
   UpstreamProxyPoolCreateRequest,
@@ -243,4 +246,24 @@ export function useModelContextWindowOverrides() {
   });
 
   return { overridesQuery, upsertMutation, deleteMutation };
+}
+
+export function useClaudeProxySettings({ enabled = true }: { enabled?: boolean } = {}) {
+  const queryClient = useQueryClient();
+  const queryKey = ["settings", "claude-proxy"] as const;
+
+  const claudeProxyQuery = useQuery({ queryKey, queryFn: getClaudeProxySettings, enabled });
+
+  const updateMutation = useMutation({
+    mutationFn: (payload: ClaudeProxySettingsUpdateRequest) => updateClaudeProxySettings(payload),
+    onSuccess: (data) => {
+      toast.success("Claude proxy settings saved");
+      queryClient.setQueryData(queryKey, data);
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to save Claude proxy settings");
+    },
+  });
+
+  return { claudeProxyQuery, updateMutation };
 }

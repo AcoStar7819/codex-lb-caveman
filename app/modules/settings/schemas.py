@@ -494,3 +494,15 @@ class UpstreamProxyAdminResponse(DashboardModel):
     endpoints: list[UpstreamProxyEndpointResponse]
     pools: list[UpstreamProxyPoolResponse]
     bindings: list[AccountProxyBindingResponse]
+
+
+class ClaudeProxySettingsResponse(DashboardModel):
+    url: str | None
+    api_key_configured: bool
+
+
+class ClaudeProxySettingsUpdateRequest(DashboardModel):
+    """Omitted fields are unchanged; an empty string clears the stored value."""
+
+    url: str | None = Field(default=None, max_length=2048, pattern=r"^(|https?://\S+)$")
+    api_key: str | None = Field(default=None, max_length=4096)

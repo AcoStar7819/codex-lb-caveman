@@ -2,6 +2,8 @@ import { del, get, post, put } from "@/lib/api-client";
 import {
   AccountProxyBindingRequestSchema,
   AccountProxyBindingSchema,
+  ClaudeProxySettingsSchema,
+  ClaudeProxySettingsUpdateRequestSchema,
   DashboardSettingsSchema,
   ModelContextWindowOverrideUpsertRequestSchema,
   ModelContextWindowOverridesSchema,
@@ -21,6 +23,7 @@ const SETTINGS_PATH = "/api/settings";
 const UPSTREAM_PROXY_PATH = `${SETTINGS_PATH}/upstream-proxy`;
 const TELEMETRY_PATH = `${SETTINGS_PATH}/telemetry`;
 const MODEL_CONTEXT_WINDOW_OVERRIDES_PATH = `${SETTINGS_PATH}/model-context-window-overrides`;
+const CLAUDE_PROXY_PATH = `${SETTINGS_PATH}/claude-proxy`;
 
 export function getSettings() {
   return get(SETTINGS_PATH, DashboardSettingsSchema);
@@ -98,4 +101,15 @@ export function putModelContextWindowOverride(slug: string, payload: unknown) {
 
 export function deleteModelContextWindowOverride(slug: string) {
   return del(`${MODEL_CONTEXT_WINDOW_OVERRIDES_PATH}/${encodeURIComponent(slug)}`, ModelContextWindowOverridesSchema);
+}
+
+export function getClaudeProxySettings() {
+  return get(CLAUDE_PROXY_PATH, ClaudeProxySettingsSchema);
+}
+
+export function updateClaudeProxySettings(payload: unknown) {
+  const validated = ClaudeProxySettingsUpdateRequestSchema.parse(payload);
+  return put(CLAUDE_PROXY_PATH, ClaudeProxySettingsSchema, {
+    body: validated,
+  });
 }

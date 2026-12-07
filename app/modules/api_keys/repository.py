@@ -359,6 +359,7 @@ class ApiKeysRepository:
         allowed_models: str | None | _Unset = _UNSET,
         apply_to_codex_model: bool | _Unset = _UNSET,
         caveman_enabled: bool | _Unset = _UNSET,
+        claude_proxy_enabled: bool | _Unset = _UNSET,
         enforced_model: str | None | _Unset = _UNSET,
         enforced_reasoning_effort: str | None | _Unset = _UNSET,
         allowed_reasoning_efforts: str | None | _Unset = _UNSET,
@@ -397,6 +398,9 @@ class ApiKeysRepository:
         if caveman_enabled is not _UNSET:
             assert isinstance(caveman_enabled, bool)
             row.caveman_enabled = caveman_enabled
+        if claude_proxy_enabled is not _UNSET:
+            assert isinstance(claude_proxy_enabled, bool)
+            row.claude_proxy_enabled = claude_proxy_enabled
         if enforced_model is not _UNSET:
             assert enforced_model is None or isinstance(enforced_model, str)
             row.enforced_model = enforced_model

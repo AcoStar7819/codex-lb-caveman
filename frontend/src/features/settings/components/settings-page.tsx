@@ -25,6 +25,7 @@ import { ResetCreditSettings } from "@/features/settings/components/reset-credit
 import { ResilienceSettings } from "@/features/settings/components/resilience-settings";
 import { SessionBridgeSettings } from "@/features/settings/components/session-bridge-settings";
 import { BackgroundJobsSettings } from "@/features/settings/components/background-jobs-settings";
+import { ClaudeProxySettings } from "@/features/settings/components/claude-proxy-settings";
 import { RoutingSettings } from "@/features/settings/components/routing-settings";
 import { UpstreamTimeoutSettings } from "@/features/settings/components/upstream-timeout-settings";
 import { SettingsSkeleton } from "@/features/settings/components/settings-skeleton";
@@ -264,6 +265,7 @@ export function SettingsPage() {
                 />
               ) : null}
               <ModelSourcesSettings disabled={controlsDisabled} />
+              {canWrite ? <ClaudeProxySettings disabled={controlsDisabled || !canWriteSecurity} /> : null}
               <ModelCatalogueSettings disabled={controlsDisabled} />
               <FirewallSection disabled={controlsDisabled || !canWriteSecurity} />
               <QuotaPlannerSection disabled={controlsDisabled} />

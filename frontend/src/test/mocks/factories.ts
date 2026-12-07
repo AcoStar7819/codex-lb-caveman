@@ -1258,6 +1258,7 @@ export function createApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
 		allowedModels: ["gpt-5.1"],
 		applyToCodexModel: false,
 		cavemanEnabled: false,
+		claudeProxyEnabled: false,
 		transportPolicyOverride: null,
 		expiresAt: null,
 		isActive: true,

@@ -67,6 +67,8 @@ from app.modules.settings.schemas import (
     AccountProxyBindingRequest,
     AccountProxyBindingResponse,
     AdditionalQuotaPolicy,
+    ClaudeProxySettingsResponse,
+    ClaudeProxySettingsUpdateRequest,
     DashboardSettingsResponse,
     DashboardSettingsUpdateRequest,
     LocalLoginPolicyLiteral,
@@ -736,6 +738,56 @@ _TIMEOUT_INVARIANT_DASHBOARD_SETTINGS: tuple[str, ...] = (
     *DASHBOARD_TIMEOUT_SETTINGS,
     "proxy_account_lease_ttl_seconds",  # C2-2 routing/overload
 )
+
+
+# Claude proxy: target for API keys with ``claude_proxy_enabled``. The API key
+# is stored encrypted and never returned.
+CLAUDE_PROXY_PATH = "/claude-proxy"
+
+
+def _claude_proxy_settings_response(row) -> ClaudeProxySettingsResponse:
+    return ClaudeProxySettingsResponse(
+        url=row.claude_proxy_url,
+        api_key_configured=row.claude_proxy_api_key_encrypted is not None,
+    )
+
+
+@router.get(
+    CLAUDE_PROXY_PATH,
+    response_model=ClaudeProxySettingsResponse,
+    dependencies=[Depends(require_dashboard_permission(Permission.OPS_WRITE))],
+)
+async def get_claude_proxy_settings(
+    context: SettingsContext = Depends(get_settings_context),
+) -> ClaudeProxySettingsResponse:
+    return _claude_proxy_settings_response(await context.repository.get_or_create())
+
+
+@router.put(CLAUDE_PROXY_PATH, response_model=ClaudeProxySettingsResponse)
+async def put_claude_proxy_settings(
+    request: Request,
+    payload: ClaudeProxySettingsUpdateRequest,
+    _security_access=Depends(require_dashboard_permission(Permission.SECURITY_WRITE)),
+    context: SettingsContext = Depends(get_settings_context),
+) -> ClaudeProxySettingsResponse:
+    row = await context.repository.get_or_create()
+    changed_fields: list[str] = []
+    if payload.url is not None:
+        row.claude_proxy_url = payload.url.strip().rstrip("/") or None
+        changed_fields.append("claude_proxy_url")
+    if payload.api_key is not None:
+        api_key = payload.api_key.strip()
+        row.claude_proxy_api_key_encrypted = TokenEncryptor().encrypt(api_key) if api_key else None
+        changed_fields.append("claude_proxy_api_key")
+    if changed_fields:
+        await context.repository.commit_refresh(row)
+        await get_settings_cache().invalidate()
+        AuditService.log_async(
+            "settings_changed",
+            actor_ip=request.client.host if request.client else None,
+            details={"changed_fields": changed_fields},
+        )
+    return _claude_proxy_settings_response(row)
 
 
 # M4 model catalogue: per-model context window overrides. One dashboard row per

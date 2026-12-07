@@ -101,6 +101,7 @@ type ApiKeyEditDraft = {
   expiresAt: Date | null;
   applyToCodexModel: boolean;
   cavemanEnabled: boolean;
+  claudeProxyEnabled: boolean;
   enforcedModel: string;
   enforcedReasoningEffort: string;
   enforcedServiceTier: string;
@@ -120,6 +121,7 @@ function createApiKeyEditDraft(apiKey: ApiKey): ApiKeyEditDraft {
     expiresAt: parseDate(apiKey.expiresAt),
     applyToCodexModel: apiKey.applyToCodexModel,
     cavemanEnabled: apiKey.cavemanEnabled,
+    claudeProxyEnabled: apiKey.claudeProxyEnabled,
     enforcedModel: apiKey.enforcedModel || "",
     enforcedReasoningEffort: apiKey.enforcedReasoningEffort || "none",
     enforcedServiceTier: apiKey.enforcedServiceTier || "none",
@@ -171,6 +173,7 @@ function ApiKeyEditForm({ apiKey, busy, onSubmit, onClose }: ApiKeyEditFormProps
       allowedModels: draft.selectedModels.length > 0 ? draft.selectedModels : null,
       applyToCodexModel: draft.applyToCodexModel,
       cavemanEnabled: draft.cavemanEnabled,
+      claudeProxyEnabled: draft.claudeProxyEnabled,
       enforcedModel: draft.enforcedModel.trim() ? draft.enforcedModel.trim() : null,
       enforcedReasoningEffort:
         draft.enforcedReasoningEffort === "none" ? null : draft.enforcedReasoningEffort as ReasoningEffortType,
@@ -411,6 +414,16 @@ function ApiKeyEditForm({ apiKey, busy, onSubmit, onClose }: ApiKeyEditFormProps
               />
               <label htmlFor="edit-api-key-caveman" className="cursor-pointer">
                 Caveman (Less token usage)
+              </label>
+            </div>
+            <div className="flex items-center gap-2 rounded-md border p-2 text-sm">
+              <Checkbox
+                id="edit-api-key-claude-proxy"
+                checked={draft.claudeProxyEnabled}
+                onCheckedChange={(checked) => updateDraft({ claudeProxyEnabled: checked === true })}
+              />
+              <label htmlFor="edit-api-key-claude-proxy" className="cursor-pointer">
+                Claude Proxy
               </label>
             </div>
             <LimitRulesEditor rules={draft.limitRules} onChange={(limitRules) => updateDraft({ limitRules })} />

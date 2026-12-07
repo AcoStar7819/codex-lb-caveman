@@ -658,3 +658,17 @@ export type TelemetrySnapshot = z.infer<typeof TelemetrySnapshotSchema>;
 export type TelemetrySnapshotEnvelope = z.infer<typeof TelemetrySnapshotEnvelopeSchema>;
 export type TelemetryConsent = z.infer<typeof TelemetryConsentSchema>;
 export type TelemetryConsentUpdateRequest = z.infer<typeof TelemetryConsentUpdateRequestSchema>;
+
+// Claude proxy target for API keys with `claudeProxyEnabled`. The key is write-only.
+export const ClaudeProxySettingsSchema = z.object({
+  url: z.string().nullable(),
+  apiKeyConfigured: z.boolean(),
+});
+
+export const ClaudeProxySettingsUpdateRequestSchema = z.object({
+  url: z.string().optional(),
+  apiKey: z.string().optional(),
+});
+
+export type ClaudeProxySettings = z.infer<typeof ClaudeProxySettingsSchema>;
+export type ClaudeProxySettingsUpdateRequest = z.infer<typeof ClaudeProxySettingsUpdateRequestSchema>;

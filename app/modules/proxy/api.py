@@ -6,7 +6,7 @@ import logging
 import math
 import time
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Coroutine, Iterable, Iterator, Mapping
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.convertors import Convertor, register_url_convertor
 from starlette.datastructures import Headers
+from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocketState
 
 from app.core import usage as usage_core
@@ -277,6 +278,19 @@ from app.modules.proxy.account_cache import get_account_selection_cache
 from app.modules.proxy.api_key_usage import estimate_api_key_request_usage
 from app.modules.proxy.capability_routing import required_capability_metadata_values
 from app.modules.proxy.caveman import apply_caveman, apply_caveman_chat
+from app.modules.proxy.claude_proxy import (
+    CLAUDE_EFFORT,
+    CLAUDE_MODEL,
+    ClaudeProxyError,
+    ClaudeUsage,
+    ResponsesBuilder,
+    build_messages_request,
+    load_claude_proxy_target,
+    open_claude_stream,
+    sse_frame,
+    strip_claude_reasoning,
+)
+from app.modules.proxy.claude_proxy import usage_cost_usd as claude_usage_cost_usd
 from app.modules.proxy.downstream_delivery import DeliveryTracedStreamingResponse
 from app.modules.proxy.helpers import _openai_error_param, _parse_openai_error, _rate_limit_details
 from app.modules.proxy.http_bridge_forwarding import (
@@ -1178,6 +1192,16 @@ async def responses(
     if prohibit_fast_mode and _is_fast_mode_model_alias(raw_source_model):
         raw_source_model = responses_payload.model
     validate_model_access(api_key, responses_payload.model)
+    if api_key is not None and api_key.claude_proxy_enabled:
+        responses_payload.stream = not backend_non_streaming_requested
+        return await _claude_proxy_responses(
+            request,
+            responses_payload,
+            api_key,
+            clock=clock_for(context.service),
+            scheduler=scheduler_for(context.service),
+        )
+    responses_payload.input = strip_claude_reasoning(responses_payload.input)
     try:
         # Terminal compaction and file pins are structural subscription-only
         # constraints. Previous-response ownership is resolved from continuity
@@ -1305,6 +1329,11 @@ async def responses_websocket(
     if denial is not None:
         await websocket.send_denial_response(denial)
         return
+    if api_key is not None and api_key.claude_proxy_enabled:
+        # Claude-routed keys are served over HTTP only; 426 triggers the
+        # Codex HTTP fallback.
+        await websocket.send_denial_response(_claude_proxy_websocket_denial())
+        return
     # Capability routing resolves only on this transport, so a 426 would send
     # the session to an HTTP path that rejects the same capability with 400 —
     # and codex-rs treats the downgrade as session-scoped, so the client never
@@ -1383,6 +1412,15 @@ async def v1_responses(
     if prohibit_fast_mode and _is_fast_mode_model_alias(raw_source_model):
         raw_source_model = responses_payload.model
     validate_model_access(api_key, responses_payload.model)
+    if api_key is not None and api_key.claude_proxy_enabled:
+        return await _claude_proxy_responses(
+            request,
+            responses_payload,
+            api_key,
+            clock=clock_for(context.service),
+            scheduler=scheduler_for(context.service),
+        )
+    responses_payload.input = strip_claude_reasoning(responses_payload.input)
     try:
         # Share file-pin exclusions with Codex/WebSocket, but do not treat a
         # terminal compaction_trigger as a source-route exclusion: /v1 has no
@@ -1676,6 +1714,11 @@ async def v1_responses_websocket(
     )
     if denial is not None:
         await websocket.send_denial_response(denial)
+        return
+    if api_key is not None and api_key.claude_proxy_enabled:
+        # Claude-routed keys are served over HTTP only; 426 triggers the
+        # Codex HTTP fallback.
+        await websocket.send_denial_response(_claude_proxy_websocket_denial())
         return
     # Capability routing resolves only on this transport, so a 426 would send
     # the session to an HTTP path that rejects the same capability with 400 —
@@ -7023,6 +7066,7 @@ async def _compact_responses(
     openai_cache_affinity: bool = False,
     prohibit_fast_mode: bool = False,
 ) -> JSONResponse:
+    payload.input = strip_claude_reasoning(payload.input)
     # The replaced effort is discarded: this path is subscription-only, so the
     # rewrite that works around the backend hang must stick.
     await apply_caveman(payload, api_key)
@@ -8580,6 +8624,17 @@ async def _websocket_upstream_transport_denial() -> JSONResponse | None:
     )
 
 
+def _claude_proxy_websocket_denial() -> JSONResponse:
+    return JSONResponse(
+        status_code=426,
+        content=openai_error(
+            "claude_proxy_http_only",
+            "This API key is routed to the Claude proxy; retry over HTTP.",
+            error_type="server_error",
+        ),
+    )
+
+
 async def _websocket_firewall_denial_response(websocket: WebSocket) -> JSONResponse | None:
     settings = get_settings()
     client_ip = resolve_connection_client_ip(
@@ -8717,6 +8772,248 @@ async def _finalize_image_reservation(
         cached_input_tokens=cached_input_tokens,
         request_id=get_request_id() or reservation.reservation_id,
     )
+
+
+# Claude proxy: API keys with ``claude_proxy_enabled`` run their HTTP Responses
+# turns on the operator's Anthropic-format proxy (see ``claude_proxy``).
+
+
+class _ClaudeProxyExchange:
+    """Owns one Claude proxy request: closes the upstream and settles or releases once."""
+
+    def __init__(
+        self,
+        request: Request,
+        api_key: ApiKeyData,
+        reservation: ApiKeyUsageReservationData | None,
+        builder: ResponsesBuilder,
+        stack: AsyncExitStack,
+        clock: Clock,
+        scheduler: Scheduler,
+    ) -> None:
+        self._request = request
+        self._api_key = api_key
+        self._reservation = reservation
+        self._stack = stack
+        self._clock = clock
+        self.scheduler = scheduler
+        self._started_at = clock.monotonic()
+        self.builder = builder
+        self.completed = False
+        self._finished = False
+
+    async def succeed(self) -> None:
+        if self._finished:
+            return
+        self._finished = True
+        await self._stack.aclose()
+        usage = self.builder.usage
+        await _settle_claude_proxy_reservation(self._reservation, usage)
+        await self._log("success", usage=usage)
+
+    async def fail(self, exc: ClaudeProxyError) -> None:
+        if self._finished:
+            return
+        self._finished = True
+        await self._stack.aclose()
+        await _release_reservation_best_effort(
+            self._reservation, action="claude proxy failure", scheduler=None, request_id=ensure_request_id()
+        )
+        await self._log(
+            "error",
+            error_code=exc.code,
+            error_message=exc.message,
+            upstream_status_code=exc.status_code if exc.code == "claude_proxy_upstream_error" else None,
+        )
+
+    async def close_out(self) -> None:
+        """Body ended or the client left: settle a completed answer, release anything else."""
+        if self.completed:
+            await self.succeed()
+            return
+        if self._finished:
+            return
+        self._finished = True
+        await self._stack.aclose()
+        await _release_reservation_best_effort(
+            self._reservation, action="claude proxy cancel", scheduler=None, request_id=ensure_request_id()
+        )
+        await self._log("cancelled")
+
+    async def _log(
+        self,
+        status: str,
+        *,
+        usage: ClaudeUsage | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+        upstream_status_code: int | None = None,
+    ) -> None:
+        await _log_claude_proxy_request(
+            self._request,
+            self._api_key,
+            clock=self._clock,
+            started_at=self._started_at,
+            first_output_at=self.builder.first_output_at,
+            status=status,
+            usage=usage,
+            error_code=error_code,
+            error_message=error_message,
+            upstream_status_code=upstream_status_code,
+        )
+
+
+class _ClaudeProxyStreamingResponse(StreamingResponse):
+    def __init__(self, content: AsyncIterator[str], *, exchange: _ClaudeProxyExchange) -> None:
+        super().__init__(content, media_type="text/event-stream", headers={"cache-control": "no-cache"})
+        self._exchange = exchange
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await _shared_await_cleanup_deferring_cancellation(
+                self._exchange.close_out(), scheduler=self._exchange.scheduler
+            )
+
+
+async def _claude_proxy_sse(
+    events: AsyncIterator[dict[str, JsonValue]], exchange: _ClaudeProxyExchange
+) -> AsyncIterator[str]:
+    builder = exchange.builder
+    for event in builder.start():
+        yield sse_frame(event)
+    try:
+        async for payload in events:
+            for event in builder.on_event(payload):
+                yield sse_frame(event)
+        if builder.stop_reason is None:
+            raise ClaudeProxyError("claude_proxy_stream_truncated", "Claude proxy stream ended before completion")
+    except ClaudeProxyError as exc:
+        await _shared_await_cleanup_deferring_cancellation(exchange.fail(exc), scheduler=exchange.scheduler)
+        yield sse_frame(builder.fail(exc.code, exc.message))
+        return
+    terminal = builder.finish()
+    exchange.completed = True
+    yield sse_frame(terminal)
+    await _shared_await_cleanup_deferring_cancellation(exchange.succeed(), scheduler=exchange.scheduler)
+
+
+async def _claude_proxy_responses(
+    request: Request,
+    payload: ResponsesRequest,
+    api_key: ApiKeyData,
+    *,
+    clock: Clock = REAL_CLOCK,
+    scheduler: Scheduler = REAL_SCHEDULER,
+) -> Response:
+    target = await load_claude_proxy_target()
+    if target is None:
+        return _logged_error_json_response(
+            request,
+            503,
+            openai_error(
+                "claude_proxy_not_configured",
+                "Claude proxy URL and API key must be configured in the dashboard settings.",
+            ),
+        )
+    body, custom_tool_names = build_messages_request(payload.model_dump(mode="json", exclude_none=True))
+    reservation = await _enforce_request_limits(api_key, request_model=CLAUDE_MODEL, request_service_tier=None)
+    builder = ResponsesBuilder(model=payload.model, custom_tool_names=custom_tool_names, clock=clock)
+    stack = AsyncExitStack()
+    exchange = _ClaudeProxyExchange(request, api_key, reservation, builder, stack, clock, scheduler)
+    try:
+        events = await stack.enter_async_context(open_claude_stream(target, body))
+    except ClaudeProxyError as exc:
+        await _shared_await_cleanup_deferring_cancellation(exchange.fail(exc), scheduler=exchange.scheduler)
+        status_code = exc.status_code if 400 <= exc.status_code < 600 else 502
+        return _logged_error_json_response(request, status_code, openai_error(exc.code, exc.message))
+    except BaseException:
+        await _shared_await_cleanup_deferring_cancellation(exchange.close_out(), scheduler=exchange.scheduler)
+        raise
+    if payload.stream:
+        return _ClaudeProxyStreamingResponse(_claude_proxy_sse(events, exchange), exchange=exchange)
+    try:
+        async for event in events:
+            builder.on_event(event)
+        if builder.stop_reason is None:
+            raise ClaudeProxyError("claude_proxy_stream_truncated", "Claude proxy stream ended before completion")
+    except ClaudeProxyError as exc:
+        await _shared_await_cleanup_deferring_cancellation(exchange.fail(exc), scheduler=exchange.scheduler)
+        return _logged_error_json_response(request, 502, openai_error(exc.code, exc.message))
+    except BaseException:
+        await _shared_await_cleanup_deferring_cancellation(exchange.close_out(), scheduler=exchange.scheduler)
+        raise
+    exchange.completed = True
+    await _shared_await_cleanup_deferring_cancellation(exchange.succeed(), scheduler=exchange.scheduler)
+    return JSONResponse(builder.final_response())
+
+
+async def _settle_claude_proxy_reservation(reservation: ApiKeyUsageReservationData | None, usage: ClaudeUsage) -> None:
+    if reservation is None:
+        return
+    try:
+        async with get_background_session() as session:
+            await ApiKeysService(ApiKeysRepository(session)).finalize_usage_reservation(
+                reservation.reservation_id,
+                model=CLAUDE_MODEL,
+                input_tokens=usage.total_input_tokens,
+                output_tokens=usage.output_tokens,
+                cached_input_tokens=usage.cache_read_input_tokens,
+                service_tier=None,
+                cost_microdollars=int(claude_usage_cost_usd(usage) * 1_000_000),
+            )
+    except Exception:
+        logger.warning(
+            "failed to settle claude proxy reservation reservation_id=%s", reservation.reservation_id, exc_info=True
+        )
+        await _release_reservation_best_effort(
+            reservation, action="claude proxy settlement", scheduler=None, request_id=ensure_request_id()
+        )
+
+
+async def _log_claude_proxy_request(
+    request: Request,
+    api_key: ApiKeyData,
+    *,
+    clock: Clock,
+    started_at: float,
+    first_output_at: float | None,
+    status: str,
+    usage: ClaudeUsage | None = None,
+    error_code: str | None = None,
+    error_message: str | None = None,
+    upstream_status_code: int | None = None,
+) -> None:
+    try:
+        async with get_background_session() as session:
+            await RequestLogsRepository(session).add_log(
+                account_id=None,
+                api_key_id=api_key.id,
+                request_id=ensure_request_id(),
+                model=CLAUDE_MODEL,
+                input_tokens=usage.total_input_tokens if usage is not None else None,
+                output_tokens=usage.output_tokens if usage is not None else None,
+                cached_input_tokens=usage.cache_read_input_tokens if usage is not None else None,
+                cost_usd=claude_usage_cost_usd(usage) if usage is not None else None,
+                latency_ms=int((clock.monotonic() - started_at) * 1000),
+                latency_first_token_ms=(
+                    int((first_output_at - started_at) * 1000) if first_output_at is not None else None
+                ),
+                status=status,
+                error_code=error_code,
+                error_message=error_message,
+                upstream_status_code=upstream_status_code,
+                reasoning_effort=CLAUDE_EFFORT,
+                transport="http",
+                upstream_transport="anthropic_messages_http",
+                source="claude_proxy",
+                useragent=request.headers.get("user-agent"),
+                conversation_id=_request_log_client_fields(request.headers)[2],
+                client_ip=resolve_request_client_host(request),
+            )
+    except Exception:
+        logger.warning("failed to write claude proxy request log status=%s", status, exc_info=True)
 
 
 async def _settle_source_reservation(

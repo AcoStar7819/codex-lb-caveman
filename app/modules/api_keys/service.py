@@ -91,6 +91,7 @@ class ApiKeysRepositoryProtocol(Protocol):
         allowed_models: str | None | _Unset = ...,
         apply_to_codex_model: bool | _Unset = ...,
         caveman_enabled: bool | _Unset = ...,
+        claude_proxy_enabled: bool | _Unset = ...,
         enforced_model: str | None | _Unset = ...,
         enforced_reasoning_effort: str | None | _Unset = ...,
         allowed_reasoning_efforts: str | None | _Unset = ...,
@@ -284,6 +285,7 @@ class ApiKeyCreateData:
     allowed_models: list[str] | None
     apply_to_codex_model: bool = False
     caveman_enabled: bool = False
+    claude_proxy_enabled: bool = False
     enforced_model: str | None = None
     enforced_reasoning_effort: str | None = None
     allowed_reasoning_efforts: list[str] | None = None
@@ -306,8 +308,10 @@ class ApiKeyUpdateData:
     allowed_models_set: bool = False
     apply_to_codex_model: bool | None = None
     caveman_enabled: bool | None = None
+    claude_proxy_enabled: bool | None = None
     apply_to_codex_model_set: bool = False
     caveman_enabled_set: bool = False
+    claude_proxy_enabled_set: bool = False
     enforced_model: str | None = None
     enforced_model_set: bool = False
     enforced_reasoning_effort: str | None = None
@@ -353,6 +357,7 @@ class ApiKeyData:
     allowed_reasoning_efforts: list[str] | None = None
     apply_to_codex_model: bool = False
     caveman_enabled: bool = False
+    claude_proxy_enabled: bool = False
     traffic_class: str = TRAFFIC_CLASS_FOREGROUND
     transport_policy_override: str | None = None
     thread_cache_identity_override: str | None = None
@@ -515,6 +520,7 @@ class ApiKeysService:
             allowed_models=_serialize_allowed_models(normalized_allowed_models),
             apply_to_codex_model=bool(payload.apply_to_codex_model),
             caveman_enabled=bool(payload.caveman_enabled),
+            claude_proxy_enabled=bool(payload.claude_proxy_enabled),
             enforced_model=enforced_model,
             enforced_reasoning_effort=enforced_reasoning_effort,
             allowed_reasoning_efforts=_serialize_allowed_reasoning_efforts(allowed_reasoning_efforts),
@@ -736,6 +742,11 @@ class ApiKeysService:
                     if payload.caveman_enabled_set and payload.caveman_enabled is not None
                     else _UNSET
                 ),
+                claude_proxy_enabled=(
+                    payload.claude_proxy_enabled
+                    if payload.claude_proxy_enabled_set and payload.claude_proxy_enabled is not None
+                    else _UNSET
+                ),
                 enforced_model=enforced_model if payload.enforced_model_set else _UNSET,
                 enforced_reasoning_effort=(
                     enforced_reasoning_effort if payload.enforced_reasoning_effort_set else _UNSET
@@ -799,6 +810,7 @@ class ApiKeysService:
             or payload.allowed_models_set
             or payload.apply_to_codex_model_set
             or payload.caveman_enabled_set
+            or payload.claude_proxy_enabled_set
             or payload.enforced_model_set
             or payload.enforced_reasoning_effort_set
             or payload.allowed_reasoning_efforts_set
@@ -1881,6 +1893,7 @@ def _to_created_data(data: ApiKeyData, key: str) -> ApiKeyCreatedData:
         allowed_models=data.allowed_models,
         apply_to_codex_model=data.apply_to_codex_model,
         caveman_enabled=data.caveman_enabled,
+        claude_proxy_enabled=data.claude_proxy_enabled,
         enforced_model=data.enforced_model,
         enforced_reasoning_effort=data.enforced_reasoning_effort,
         allowed_reasoning_efforts=data.allowed_reasoning_efforts,
@@ -1919,6 +1932,7 @@ def _to_api_key_data(
         allowed_models=_deserialize_allowed_models(row.allowed_models),
         apply_to_codex_model=getattr(row, "apply_to_codex_model", False),
         caveman_enabled=row.caveman_enabled,
+        claude_proxy_enabled=row.claude_proxy_enabled,
         enforced_model=_normalize_model_slug(row.enforced_model),
         enforced_reasoning_effort=_normalize_reasoning_effort_lenient(row.enforced_reasoning_effort),
         allowed_reasoning_efforts=_deserialize_allowed_reasoning_efforts(

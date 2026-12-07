@@ -29,6 +29,7 @@ class ApiKeyCreateRequest(DashboardModel):
     allowed_models: list[str] | None = None
     apply_to_codex_model: bool = False
     caveman_enabled: bool = False
+    claude_proxy_enabled: bool = False
     enforced_model: str | None = Field(default=None, min_length=1)
     enforced_reasoning_effort: str | None = Field(
         default=None, pattern=r"(?i)^(none|minimal|low|medium|high|xhigh|max|ultra)$"
@@ -51,6 +52,7 @@ class ApiKeyUpdateRequest(DashboardModel):
     allowed_models: list[str] | None = None
     apply_to_codex_model: bool | None = None
     caveman_enabled: bool | None = None
+    claude_proxy_enabled: bool | None = None
     enforced_model: str | None = Field(default=None, min_length=1)
     enforced_reasoning_effort: str | None = Field(
         default=None, pattern=r"(?i)^(none|minimal|low|medium|high|xhigh|max|ultra)$"
@@ -84,6 +86,7 @@ class ApiKeyResponse(DashboardModel):
     allowed_models: list[str] | None
     apply_to_codex_model: bool = False
     caveman_enabled: bool = False
+    claude_proxy_enabled: bool = False
     enforced_model: str | None
     enforced_reasoning_effort: str | None
     allowed_reasoning_efforts: list[str] | None

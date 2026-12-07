@@ -57,3 +57,13 @@ Compression uses reversible TOON tables for uniform JSON arrays. Code, tool argu
 For non-Docker installs, input compression requires `caveman-engine` on PATH. Exact-text consumers should leave the option disabled because table encoding preserves values rather than JSON formatting.
 
 See the governing [Caveman context specification](../openspec/specs/caveman-context/spec.md) and [integration context](../openspec/specs/caveman-context/context.md).
+
+## Claude Proxy
+
+In an API key's **Limits** section, enable **Claude Proxy** to send that key's Codex Responses requests to a Claude Code proxy that speaks the Anthropic Messages API. Set the proxy base URL and API key in **Settings → Advanced → Claude Proxy**; the key is stored encrypted and is never shown again.
+
+Every routed request runs on Claude Opus 5.5 at `medium` effort, whatever model or reasoning effort the client selected. Answers, reasoning summaries and tool calls are converted back to the Responses format, so Codex needs no configuration change. WebSocket connections for these keys are refused with HTTP 426 and Codex falls back to HTTP. Chat Completions and remote compaction are not routed to Claude.
+
+Usage is recorded in request logs as `claude-opus-5-5` and settles key limits with the tokens Claude reports.
+
+See the governing [Claude proxy specification](../openspec/specs/claude-proxy/spec.md) and [context](../openspec/specs/claude-proxy/context.md).

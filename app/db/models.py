@@ -1317,6 +1317,9 @@ class DashboardSettings(Base):
         server_default=false(),
         nullable=False,
     )
+    # Per-key Claude proxy routing target (Anthropic Messages base URL + key).
+    claude_proxy_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    claude_proxy_api_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     http_downstream_transport_policy: Mapped[str] = mapped_column(
         String,
         default="smart",
@@ -1742,6 +1745,7 @@ class ApiKey(Base):
     key_prefix: Mapped[str] = mapped_column(String, nullable=False)
     allowed_models: Mapped[str | None] = mapped_column(Text, nullable=True)
     caveman_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    claude_proxy_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     apply_to_codex_model: Mapped[bool] = mapped_column(
         Boolean,
         default=False,

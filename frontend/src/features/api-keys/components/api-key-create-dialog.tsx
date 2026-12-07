@@ -78,6 +78,7 @@ type ApiKeyCreateDraft = {
   transportPolicyOverride: TransportPolicyOverride | null;
   applyToCodexModel: boolean;
   cavemanEnabled: boolean;
+  claudeProxyEnabled: boolean;
 };
 
 const initialApiKeyCreateDraft: ApiKeyCreateDraft = {
@@ -95,6 +96,7 @@ const initialApiKeyCreateDraft: ApiKeyCreateDraft = {
   transportPolicyOverride: null,
   applyToCodexModel: false,
   cavemanEnabled: false,
+  claudeProxyEnabled: false,
 };
 
 function apiKeyCreateDraftReducer(
@@ -123,6 +125,7 @@ function ApiKeyCreateForm({ busy, onClose, onSubmit }: ApiKeyCreateFormProps) {
       allowedModels: draft.selectedModels.length > 0 ? draft.selectedModels : undefined,
       applyToCodexModel: draft.applyToCodexModel,
       cavemanEnabled: draft.cavemanEnabled,
+      claudeProxyEnabled: draft.claudeProxyEnabled,
       ...(draft.selectedAccountIds.length > 0 ? { assignedAccountIds: draft.selectedAccountIds } : {}),
       ...(draft.selectedSourceIds.length > 0 ? { assignedSourceIds: draft.selectedSourceIds } : {}),
       usageSections: draft.usageSections,
@@ -326,6 +329,16 @@ function ApiKeyCreateForm({ busy, onClose, onSubmit }: ApiKeyCreateFormProps) {
               />
               <label htmlFor="create-api-key-caveman" className="cursor-pointer">
                 Caveman (Less token usage)
+              </label>
+            </div>
+            <div className="flex items-center gap-2 rounded-md border p-2 text-sm">
+              <Checkbox
+                id="create-api-key-claude-proxy"
+                checked={draft.claudeProxyEnabled}
+                onCheckedChange={(checked) => updateDraft({ claudeProxyEnabled: checked === true })}
+              />
+              <label htmlFor="create-api-key-claude-proxy" className="cursor-pointer">
+                Claude Proxy
               </label>
             </div>
             <LimitRulesEditor rules={draft.limitRules} onChange={(limitRules) => updateDraft({ limitRules })} />

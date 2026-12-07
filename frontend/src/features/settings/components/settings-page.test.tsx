@@ -56,6 +56,10 @@ vi.mock("@/features/settings/components/routing-settings", () => ({
   },
 }));
 
+vi.mock("@/features/settings/components/claude-proxy-settings", () => ({
+  ClaudeProxySettings: () => <div>Claude Proxy Settings</div>,
+}));
+
 vi.mock("@/features/settings/components/upstream-proxy-settings", () => ({
   UpstreamProxySettings: (props: unknown) => {
     upstreamProxySettingsMock(props);

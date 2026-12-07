@@ -10,7 +10,7 @@ Lets an operator point individual API keys at a Claude Code proxy (any endpoint 
 - **Raw HTTP through the shared aiohttp pool** instead of the Anthropic SDK: codex-lb is a wire-level proxy, all upstream egress goes through `lease_model_source_session` (shared TLS/SOCKS/telemetry), and the target is an operator-supplied base URL.
 - **Thinking replay.** Opus 5.5 expects thinking blocks to be passed back unchanged. Each `thinking`/`redacted_thinking` block becomes a Responses `reasoning` item whose `encrypted_content` is `claude-proxy:v1:` + base64(JSON block). Codex replays it on the next turn and the translator restores the block. Foreign `encrypted_content` (OpenAI reasoning) is dropped.
 - **Tool choice.** Forced `tool_choice` is rejected by Opus 5.5, so `required` and named choices become `auto`; `none` stays `none`.
-- **Prompt caching.** Top-level `cache_control: {type: "ephemeral"}` is sent so the growing Codex prefix is cached.
+- **Prompt caching.** No `cache_control` is sent. Claude Code proxies mark the last block with their own `cache_control` (for example `ttl: "1h"`), and a top-level `cache_control` with a different TTL on the same block is rejected with a 400, so caching is left to the proxy.
 - **WebSocket.** Codex prefers WebSocket; enabled keys get 426 at the handshake, which is Codex's HTTP fallback trigger.
 
 ## Failure modes

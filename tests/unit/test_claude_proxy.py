@@ -85,6 +85,8 @@ def test_request_always_targets_opus_medium_and_translates_history():
     assert body["model"] == CLAUDE_MODEL
     assert body["output_config"] == {"effort": "medium"}
     assert body["thinking"] == {"type": "adaptive", "display": "summarized"}
+    # The proxy sets its own cache breakpoints; a second top-level TTL conflicts with them.
+    assert "cache_control" not in body
     assert body["system"] == [{"type": "text", "text": "be helpful\n\nenv"}]
     assert body["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
     assert [tool["name"] for tool in body["tools"]] == ["shell", "apply_patch"]
